@@ -1,0 +1,72 @@
+name: Quick Calculator APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract calculator project
+        run: |
+          unzip -o NovaCalculator-source.zip -d .
+          test -f QuickCalculator/app/build.gradle
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+
+      - name: Install Android components
+        run: |
+          sdkmanager --install \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "ndk;27.2.12479018" \
+            "cmake;3.22.1"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Test C calculator
+        working-directory: QuickCalculator
+        run: |
+          cmake -S app/src/main/cpp -B build-native
+          cmake --build build-native --parallel
+          ctest --test-dir build-native --output-on-failure
+
+      - name: Build APK
+        working-directory: QuickCalculator
+        run: |
+          # Accept licenses if needed
+          yes | sdkmanager --licenses || true
+          gradle --no-daemon assembleDebug
+
+      - name: Verify APK
+        run: |
+          test -s QuickCalculator/app/build/outputs/apk/debug/app-debug.apk
+          ls -lh QuickCalculator/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: QuickCalculator-APK
+          path: QuickCalculator/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14
